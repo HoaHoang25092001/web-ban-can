@@ -52,12 +52,37 @@ export default function NewsPage() {
     fetchNews();
   }, []);
 
+  /*
+   * Tải TOÀN BỘ bài viết, từng trang 100 bài.
+   *
+   * Trước đây chỉ gọi một lần `limit=100`: có 148 bài nhưng ô "Tổng bài viết"
+   * đứng yên ở 100 dù đăng thêm, bài thứ 101 trở đi không hiện trong danh sách
+   * và ô tìm kiếm cũng không tìm ra (trang Tổng quan đọc `pagination.total`
+   * nên vẫn ra đúng 148). Nay đọc số trang từ lần gọi đầu rồi tải nốt các trang
+   * còn lại song song — bao nhiêu bài cũng đủ. API không trả cột `content` nên
+   * mỗi trang chỉ vài chục KB.
+   */
   const fetchNews = async () => {
+    const PAGE_SIZE = 100;
+    const loadPage = async (page: number) => {
+      const response = await fetch(`/api/news?limit=${PAGE_SIZE}&page=${page}`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    };
     try {
       setLoading(true);
-      const response = await fetch('/api/news?limit=100');
-      const data = await response.json();
-      setNews(data.news || []);
+      const first = await loadPage(1);
+      const totalPages: number = first.pagination?.pages ?? 1;
+      const rest = await Promise.all(
+        Array.from({ length: Math.max(0, totalPages - 1) }, (_, i) => loadPage(i + 2))
+      );
+      // Gộp và bỏ trùng theo id: bài mới đăng giữa các lần gọi sẽ đẩy một bài
+      // sang trang kế, khiến bài đó xuất hiện ở cả hai trang.
+      const all = new Map<number, News>();
+      for (const data of [first, ...rest]) {
+        for (const item of (data.news || []) as News[]) all.set(item.id, item);
+      }
+      setNews(Array.from(all.values()));
     } catch (error) {
       console.error('Error fetching news:', error);
     } finally {
