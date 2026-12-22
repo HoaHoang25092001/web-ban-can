@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { prisma } from '@/lib/prisma';
 import { buildWebSiteJsonLd } from '@/lib/site';
 import HomeHero from '../components/HomeHero';
@@ -20,6 +21,11 @@ import ContactSection from '../components/ContactSection';
  * trị sẽ xuất hiện chậm nhất sau 5 phút.
  */
 export const revalidate = 300;
+
+// Canonical của trang chủ đặt tại đây, không đặt ở layout gốc — xem app/layout.tsx.
+export const metadata: Metadata = {
+  alternates: { canonical: '/' },
+};
 
 // Số sản phẩm nổi bật hiển thị mỗi danh mục trên trang chủ.
 // Giới hạn để trang chủ không phình ra khi số sản phẩm tăng.

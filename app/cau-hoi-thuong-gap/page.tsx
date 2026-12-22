@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   title: 'Câu hỏi thường gặp',
   description:
     'Giải đáp thắc mắc thường gặp khi mua cân điện tử: chọn mức cân, kiểm định, bảo hành, xuất hóa đơn VAT, giao lắp tận nơi.',
+  alternates: { canonical: '/cau-hoi-thuong-gap' },
 };
 
 interface Faq {

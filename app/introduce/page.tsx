@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   title: 'Giới thiệu công ty',
   description:
     'Cân Vạn Thịnh Phát nhập khẩu và phân phối cân điện tử chính hãng YAOHUA, OHAUS, SHINKO, JADEVER. Bảo hành 12 tháng, lắp đặt và hiệu chuẩn tận nơi.',
+  alternates: { canonical: '/introduce' },
 };
 
 const BRANDS = ['YAOHUA', 'OHAUS', 'SHINKO', 'JADEVER', 'SHIMADZU', 'METTLER'];

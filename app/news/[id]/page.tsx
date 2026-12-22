@@ -3,6 +3,29 @@ import Link from 'next/link';
 import { ArrowLeft, AlertCircle } from 'lucide-react';
 import NewsDetailClient from './NewsDetailClient';
 import { Metadata } from 'next';
+import {
+  buildArticleJsonLd,
+  jsonLdString,
+  buildBreadcrumbJsonLd,
+  htmlToText,
+  truncateText,
+  absoluteUrl,
+  BUSINESS,
+  SITE_URL,
+} from '@/lib/site';
+
+/**
+ * Mô tả riêng cho từng bài.
+ *
+ * Phần lớn bài dùng chung một đoạn tóm tắt "DỊCH VỤ CÔNG NGHỆ HIỆN ĐẠI – DỊCH
+ * VỤ CHUYÊN NGHIỆP –…", nên đặt tiêu đề bài (có tên phường/quận khách hay gõ)
+ * lên đầu để mỗi trang một mô tả khác nhau. Không có tóm tắt thì lấy đoạn đầu
+ * nội dung.
+ */
+function buildNewsDescription(news: { title: string; excerpt: string | null; content: string }) {
+  const body = htmlToText(news.excerpt) || htmlToText(news.content);
+  return truncateText(body ? `${news.title}. ${body}` : news.title, 160);
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -18,10 +41,37 @@ export async function generateMetadata({ params }: NewsDetailPageProps): Promise
     const news = await prisma.news.findUnique({
       where: { id: parseInt(id) }
     });
-    if (!news) return { title: 'Không tìm thấy bài viết - Vạn Thịnh Phát' };
+    // Bài nháp cũng hiện "không tồn tại" nên không cho Google lập chỉ mục.
+    if (!news || !news.published) {
+      return { title: 'Không tìm thấy bài viết', robots: { index: false, follow: true } };
+    }
+    const description = buildNewsDescription(news);
+    const images = news.image ? [{ url: absoluteUrl(news.image), alt: news.title }] : undefined;
     return {
-      title: `${news.title} - Tin tức Vạn Thịnh Phát`,
-      description: news.excerpt || `${news.title}. Cập nhật tin tức công nghệ cân và xu hướng đo lường mới nhất từ Vạn Thịnh Phát.`
+      /* Chỉ tiêu đề bài — template ở layout gốc tự thêm "| Cân Vạn Thịnh
+       * Phát". Bản cũ thêm cả "- Tin tức Vạn Thịnh Phát" nên tên công ty lặp
+       * hai lần và Google cắt mất đuôi tiêu đề. */
+      title: news.title,
+      description,
+      // Bắt buộc tự khai: không khai thì Next lấy canonical của layout cha.
+      alternates: { canonical: `/news/${news.id}` },
+      openGraph: {
+        type: 'article',
+        locale: 'vi_VN',
+        siteName: BUSINESS.name,
+        title: news.title,
+        description,
+        url: `${SITE_URL}/news/${news.id}`,
+        publishedTime: news.createdAt.toISOString(),
+        modifiedTime: news.updatedAt.toISOString(),
+        ...(images ? { images } : {}),
+      },
+      twitter: {
+        card: 'summary_large_image',
+        title: news.title,
+        description,
+        ...(images ? { images: images.map((i) => i.url) } : {}),
+      },
     };
   } catch {
     return { title: 'Tin tức chi tiết - Vạn Thịnh Phát' };
@@ -102,10 +152,35 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
     updatedAt: item.updatedAt.toISOString(),
   }));
 
+  // Dữ liệu có cấu trúc: bài viết + đường dẫn "Trang chủ › Tin tức › Tên bài".
+  const articleJsonLd = buildArticleJsonLd({
+    id: news.id,
+    title: news.title,
+    description: buildNewsDescription(news),
+    image: news.image,
+    datePublished: news.createdAt,
+    dateModified: news.updatedAt,
+  });
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: 'Trang chủ', path: '/' },
+    { name: 'Tin tức', path: '/news' },
+    { name: news.title, path: `/news/${news.id}` },
+  ]);
+
   return (
-    <NewsDetailClient 
-      news={newsSerialized} 
-      relatedNews={relatedNewsSerialized} 
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: jsonLdString(articleJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: jsonLdString(breadcrumbJsonLd) }}
+      />
+      <NewsDetailClient
+        news={newsSerialized}
+        relatedNews={relatedNewsSerialized}
+      />
+    </>
   );
 }

@@ -3,7 +3,15 @@ import Link from 'next/link';
 import { ArrowLeft, AlertCircle } from 'lucide-react';
 import ProductDetailClient from './ProductDetailClient';
 import { Metadata } from 'next';
-import { buildProductJsonLd, buildBreadcrumbJsonLd, SITE_URL } from '@/lib/site';
+import {
+  buildProductJsonLd,
+  buildBreadcrumbJsonLd,
+  buildProductMetaDescription,
+  jsonLdString,
+  absoluteUrl,
+  BUSINESS,
+  SITE_URL,
+} from '@/lib/site';
 
 export const revalidate = 600;
 
@@ -21,27 +29,37 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
       include: { category: true }
     });
     if (!product) return { title: 'Không tìm thấy sản phẩm - Vạn Thịnh Phát' };
-    /* Mô tả lấy từ nội dung sản phẩm nhưng phải bỏ thẻ HTML và cắt ~155 ký
-     * tự — đúng độ dài Google hiển thị. Để nguyên HTML thì đoạn mô tả trên
-     * kết quả tìm kiếm sẽ hiện lẫn thẻ <p>, trông như lỗi. */
-    const plain = (product.description || '')
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/s+/g, ' ')
-      .trim();
-    const desc = plain
-      ? `${plain.slice(0, 120)}… Chính hãng, bảo hành 12 tháng, hỗ trợ kiểm định.`
-      : `${product.name} chính hãng, giá tốt. Bảo hành 12 tháng, hỗ trợ kiểm định, giao lắp tận nơi TP.HCM.`;
+    /* Mô tả riêng cho từng sản phẩm, ghép từ tên + thông số + giá (xem
+     * buildProductMetaDescription). Bản cũ dùng /s+/ thiếu dấu "\" nên xoá
+     * mất mọi chữ "s" và để nguyên các dấu xuống dòng trong mô tả. */
+    const desc = buildProductMetaDescription(product);
+    const title = `${product.name} – Giá Rẻ Chính Hãng`;
+    const images = product.image
+      ? [{ url: absoluteUrl(product.image), alt: product.name }]
+      : undefined;
 
     return {
-      title: `${product.name} – Giá Rẻ Chính Hãng`,
+      title,
       description: desc,
       alternates: { canonical: `/product/${product.id}` },
+      /* openGraph/twitter của trang con THAY HẲN bản ở layout gốc (Next không
+       * gộp sâu), nên phải khai lại siteName và locale — nếu không, link chia
+       * sẻ lên Zalo/Facebook mất tên "Cân Vạn Thịnh Phát". Thẻ twitter trước
+       * đây vẫn là tiêu đề trang chủ trên mọi sản phẩm. */
       openGraph: {
         type: 'website',
-        title: `${product.name} – Giá Rẻ Chính Hãng`,
+        locale: 'vi_VN',
+        siteName: BUSINESS.name,
+        title,
         description: desc,
         url: `${SITE_URL}/product/${product.id}`,
-        ...(product.image ? { images: [{ url: product.image }] } : {}),
+        ...(images ? { images } : {}),
+      },
+      twitter: {
+        card: 'summary_large_image',
+        title,
+        description: desc,
+        ...(images ? { images: images.map((i) => i.url) } : {}),
       },
     };
   } catch {
@@ -143,18 +161,20 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   /*
    * Dữ liệu có cấu trúc cho Google.
    *
-   * Product giúp kết quả tìm kiếm hiện kèm ảnh và tình trạng hàng thay vì chỉ
-   * một dòng link; BreadcrumbList thay đường dẫn dài bằng "Trang chủ › Cân bàn
-   * › Tên sản phẩm" để khách biết mình sẽ vào đâu trước khi bấm.
+   * Product giúp kết quả tìm kiếm hiện kèm ảnh, giá và tình trạng hàng thay vì
+   * chỉ một dòng link; BreadcrumbList thay đường dẫn dài bằng "Trang chủ › Cân
+   * bàn › Tên sản phẩm" để khách biết mình sẽ vào đâu trước khi bấm.
    */
   const productJsonLd = buildProductJsonLd({
     id: product.id,
     name: product.name,
     description: product.description,
     image: product.image,
+    images: product.images,
     brand: product.manufacturer,
     capacity: product.capacity,
     categoryName: product.category?.name ?? null,
+    price: product.price,
   });
 
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
@@ -169,11 +189,11 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: jsonLdString(productJsonLd) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: jsonLdString(breadcrumbJsonLd) }}
       />
       <ProductDetailClient
         product={productSerialized}

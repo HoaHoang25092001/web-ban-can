@@ -13,6 +13,7 @@ const MAP_EMBED = BUSINESS.maps.embed;
 export const metadata: Metadata = {
   title: 'Liên hệ & nhận báo giá',
   description: `Liên hệ Cân Vạn Thịnh Phát để được tư vấn chọn cân và nhận báo giá. Hotline ${PRIMARY_PHONE}, địa chỉ ${ADDRESS}`,
+  alternates: { canonical: '/contact' },
 };
 
 const contactItems = [

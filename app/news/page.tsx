@@ -14,8 +14,10 @@ interface NewsPageProps {
 }
 
 export const metadata: Metadata = {
-  title: 'Tin Tức & Kiến Thức Ngành Cân - Vạn Thịnh Phát',
+  // Tên thương hiệu do template ở layout gốc tự thêm ("| Cân Vạn Thịnh Phát").
+  title: 'Tin Tức & Kiến Thức Ngành Cân',
   description: 'Cập nhật thông tin mới nhất về sản phẩm, công nghệ cân điện tử và xu hướng đo lường thị trường Việt Nam.',
+  alternates: { canonical: '/news' },
 };
 
 export default async function NewsPage({ searchParams }: NewsPageProps) {

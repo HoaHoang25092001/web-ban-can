@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   title: 'Chính sách bảo hành, đổi trả & vận chuyển',
   description:
     'Chính sách bảo hành 12 tháng, đổi trả 15 ngày và giao lắp tận nơi của Cân Vạn Thịnh Phát. Điều kiện áp dụng và quy trình xử lý rõ ràng.',
+  alternates: { canonical: '/chinh-sach' },
 };
 
 const WARRANTY_COVERED = [

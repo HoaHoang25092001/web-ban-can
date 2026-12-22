@@ -6,6 +6,7 @@ import BankTransfer from '@/components/BankTransfer';
 export const metadata: Metadata = {
   title: 'Hướng dẫn mua hàng & thanh toán',
   description: `Các bước đặt mua cân điện tử tại Cân Vạn Thịnh Phát: chọn sản phẩm, liên hệ nhận báo giá, thanh toán và nhận hàng. Hotline ${PRIMARY_PHONE}.`,
+  alternates: { canonical: '/huong-dan-mua-hang' },
 };
 
 /** Các bước đặt hàng, đúng quy trình công bố trên canvanthinhphat.com */
