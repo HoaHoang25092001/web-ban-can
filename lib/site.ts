@@ -213,34 +213,158 @@ export function buildWebSiteJsonLd() {
 }
 
 /**
+ * Chuyển nội dung HTML (mô tả sản phẩm, bài viết) thành chữ thuần cho thẻ SEO.
+ *
+ * Thẻ HTML phải thay bằng DẤU CÁCH chứ không xoá thẳng: "<p>OCS HY</p><p>Cung
+ * Cấp</p>" xoá thẳng thành "OCS HYCung Cấp" — Google đọc thành chữ dính liền.
+ * Mô tả chép từ WordPress còn đầy "&nbsp;", "&amp;" nên phải giải mã luôn.
+ */
+export function htmlToText(html?: string | null): string {
+  if (!html) return '';
+  return html
+    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Chuỗi JSON để đặt vào <script type="application/ld+json">.
+ *
+ * Đổi "<" thành \u003c (JSON vẫn đọc ra đúng ký tự đó): mô tả có chữ
+ * "&lt;/script&gt;" sau khi htmlToText giải mã sẽ thành "</script>" thật và
+ * đóng thẻ script giữa chừng — vỡ trang, hoặc chèn được mã lạ vào trang.
+ */
+export function jsonLdString(data: unknown): string {
+  return JSON.stringify(data).replace(/</g, '\\u003c');
+}
+
+/** Cắt chữ ở ranh giới từ, không cắt đôi một chữ tiếng Việt. */
+export function truncateText(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max - 1);
+  const lastSpace = cut.lastIndexOf(' ');
+  return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).replace(/[\s,.;:–-]+$/, '')}…`;
+}
+
+/** Đường dẫn ảnh tuyệt đối — dữ liệu có cấu trúc được đọc ngoài ngữ cảnh trang. */
+export function absoluteUrl(url: string): string {
+  return url.startsWith('/') ? `${SITE_URL}${url}` : url;
+}
+
+/** Mã sản phẩm, đúng như dòng "Mã SP: CAN-0168" hiển thị trên trang chi tiết. */
+export function productSku(id: number | string): string {
+  return `CAN-${String(id).padStart(4, '0')}`;
+}
+
+/**
+ * Đọc giá trong database ("1.400.000", "1.400.000 VNĐ", "Liên hệ") ra số.
+ *
+ * Trả về null khi là giá liên hệ. Có hai con số ("1.400.000 – 2.000.000") thì
+ * trả về khoảng giá. Chỉ nhận số từ 1.000đ trở lên để không nhầm "5 Tấn" hay
+ * "Model 30" thành giá.
+ */
+export function parsePriceVnd(price?: string | null): { low: number; high: number } | null {
+  if (!price) return null;
+  const numbers = (price.match(/\d{1,3}(?:[.,]\d{3})+|\d{4,}/g) || [])
+    .map((n) => Number(n.replace(/[.,]/g, '')))
+    .filter((n) => n >= 1000);
+  if (numbers.length === 0) return null;
+  return { low: Math.min(...numbers), high: Math.max(...numbers) };
+}
+
+/**
+ * Mô tả (meta description) riêng cho từng sản phẩm.
+ *
+ * Trước đây lấy 120 ký tự đầu của phần mô tả — mà mô tả chép từ WordPress mở
+ * đầu bằng cùng một đoạn "Cân Điện Tử Chính Hãng Technology OEM… Cung Cấp
+ * COCQ…" ở hầu hết sản phẩm, nên Google thấy hàng trăm trang cùng một mô tả.
+ * Nay ghép từ tên + thông số + giá: mỗi trang một mô tả, có đúng tên sản phẩm
+ * khách gõ (Google in đậm chỗ trùng), và có giá ngay trên kết quả tìm kiếm.
+ */
+export function buildProductMetaDescription(product: {
+  name: string;
+  description?: string | null;
+  capacity?: string | null;
+  accuracy?: string | null;
+  manufacturer?: string | null;
+  origin?: string | null;
+  price?: string | null;
+}): string {
+  const specs = [
+    product.capacity && `mức cân ${htmlToText(product.capacity)}`,
+    product.accuracy && `độ chia ${htmlToText(product.accuracy)}`,
+    product.manufacturer && `hãng ${htmlToText(product.manufacturer)}`,
+    product.origin && `xuất xứ ${htmlToText(product.origin)}`,
+  ].filter(Boolean);
+
+  const price = parsePriceVnd(product.price);
+  const priceText = price
+    ? `Giá ${price.low === price.high ? '' : 'từ '}${price.low.toLocaleString('vi-VN')}đ.`
+    : 'Liên hệ báo giá.';
+
+  const lead = specs.length
+    ? `${product.name}: ${specs.join(', ')}.`
+    : `${product.name}. ${truncateText(htmlToText(product.description), 80)}`;
+
+  return truncateText(
+    `${lead} ${priceText} Chính hãng, bảo hành 12 tháng, kiểm định, giao tận nơi TP.HCM.`,
+    160
+  );
+}
+
+/**
  * Dữ liệu có cấu trúc cho một sản phẩm (schema.org/Product).
  *
- * Giúp Google hiển thị sản phẩm kèm ảnh và tình trạng hàng ngay trên trang
- * kết quả tìm kiếm, thay vì chỉ một dòng link chữ.
+ * Giúp Google hiển thị sản phẩm kèm ảnh, giá và tình trạng hàng ngay trên
+ * trang kết quả tìm kiếm, thay vì chỉ một dòng link chữ.
  *
- * Website không niêm yết giá công khai (khách phải liên hệ báo giá), nên KHÔNG
- * khai báo `price`. Khai giá sai hoặc giá bịa sẽ khiến Google gỡ toàn bộ
- * rich result của website — mất nhiều hơn được.
+ * Giá: chỉ khai khi sản phẩm CÓ giá thật trong database. Sản phẩm "Liên hệ báo
+ * giá" thì bỏ hẳn `offers` — trước đây khai price "0" cho mọi sản phẩm, Google
+ * có thể hiện "0 ₫"/"Miễn phí" ngay dưới tên sản phẩm, vừa sai vừa làm khách
+ * mất lòng tin. Giá khai đúng con số hiển thị trên trang (chưa gồm VAT, ghi rõ
+ * bằng valueAddedTaxIncluded) vì Google đối chiếu hai chỗ với nhau.
+ *
+ * Cố ý KHÔNG khai chính sách đổi trả / phí giao hàng: đổi trả chỉ áp dụng khi
+ * lỗi kỹ thuật, miễn phí giao chỉ với đơn từ 3 triệu ở vài tỉnh — khai dạng
+ * schema thì Google hiện gọn thành "Đổi trả miễn phí 15 ngày", "Giao hàng miễn
+ * phí", rộng hơn chính sách thật.
  */
 export function buildProductJsonLd(product: {
   id: number | string;
   name: string;
   description?: string | null;
   image?: string | null;
+  images?: string[] | null;
   brand?: string | null;
   capacity?: string | null;
   categoryName?: string | null;
+  price?: string | null;
 }) {
   const url = `${SITE_URL}/product/${product.id}`;
+  const images = Array.from(
+    new Set([product.image, ...(product.images || [])].filter((u): u is string => !!u?.trim()))
+  ).map((u) => absoluteUrl(u.trim()));
+  const description = truncateText(htmlToText(product.description), 500);
+  const price = parsePriceVnd(product.price);
+  const seller = { '@type': 'Organization', name: BUSINESS.name, url: SITE_URL };
+
   return {
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: product.name,
     url,
-    ...(product.image ? { image: [product.image] } : {}),
-    ...(product.description
-      ? { description: product.description.replace(/<[^>]+>/g, '').slice(0, 300) }
-      : {}),
+    sku: productSku(product.id),
+    ...(images.length ? { image: images } : {}),
+    ...(description ? { description } : {}),
     ...(product.brand ? { brand: { '@type': 'Brand', name: product.brand } } : {}),
     ...(product.categoryName ? { category: product.categoryName } : {}),
     ...(product.capacity
@@ -254,15 +378,74 @@ export function buildProductJsonLd(product: {
           ],
         }
       : {}),
-    offers: {
-      '@type': 'Offer',
-      url,
-      priceCurrency: 'VND',
-      availability: 'https://schema.org/InStock',
-      // Giá liên hệ: khai 0 để báo "có bán, hỏi giá" thay vì bịa một con số.
-      price: '0',
-      seller: { '@type': 'Organization', name: BUSINESS.name },
-    },
+    ...(price
+      ? {
+          offers:
+            price.low === price.high
+              ? {
+                  '@type': 'Offer',
+                  url,
+                  price: price.low,
+                  priceCurrency: 'VND',
+                  priceSpecification: {
+                    '@type': 'UnitPriceSpecification',
+                    price: price.low,
+                    priceCurrency: 'VND',
+                    valueAddedTaxIncluded: false,
+                  },
+                  availability: 'https://schema.org/InStock',
+                  itemCondition: 'https://schema.org/NewCondition',
+                  seller,
+                }
+              : {
+                  '@type': 'AggregateOffer',
+                  url,
+                  lowPrice: price.low,
+                  highPrice: price.high,
+                  priceCurrency: 'VND',
+                  availability: 'https://schema.org/InStock',
+                  itemCondition: 'https://schema.org/NewCondition',
+                  seller,
+                },
+        }
+      : {}),
+  };
+}
+
+/**
+ * Dữ liệu có cấu trúc cho bài viết (schema.org/BlogPosting).
+ *
+ * Cho Google biết đây là bài viết của Cân Vạn Thịnh Phát, đăng ngày nào, ảnh
+ * đại diện nào — để kết quả tìm kiếm hiện kèm ảnh và ngày đăng.
+ */
+export function buildArticleJsonLd(article: {
+  id: number | string;
+  title: string;
+  description?: string | null;
+  image?: string | null;
+  datePublished: Date | string;
+  dateModified: Date | string;
+}) {
+  const url = `${SITE_URL}/news/${article.id}`;
+  const org = {
+    '@type': 'Organization',
+    name: BUSINESS.name,
+    url: SITE_URL,
+    logo: { '@type': 'ImageObject', url: `${SITE_URL}/icon.png` },
+  };
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: truncateText(article.title, 110),
+    url,
+    mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+    ...(article.image ? { image: [absoluteUrl(article.image)] } : {}),
+    ...(article.description ? { description: article.description } : {}),
+    datePublished: new Date(article.datePublished).toISOString(),
+    dateModified: new Date(article.dateModified).toISOString(),
+    inLanguage: 'vi-VN',
+    author: org,
+    publisher: org,
   };
 }
 

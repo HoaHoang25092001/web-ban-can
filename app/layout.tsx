@@ -70,11 +70,16 @@ export const metadata: Metadata = {
   authors: [{ name: BUSINESS.name }],
   creator: BUSINESS.name,
   publisher: BUSINESS.legalName,
-  // Thẻ canonical cho Google biết đâu là địa chỉ chuẩn của mỗi trang, tránh
-  // bị coi là nội dung trùng lặp khi truy cập qua www/không-www hay có tham số.
-  alternates: {
-    canonical: '/',
-  },
+  /*
+   * KHÔNG khai canonical ở layout gốc.
+   *
+   * Trước đây đặt canonical "/" tại đây. Trang con nào không tự khai canonical
+   * sẽ THỪA HƯỞNG nguyên giá trị này — toàn bộ bài tin tức, /news, /introduce,
+   * /chinh-sach, /contact... đều báo với Google "tôi là bản sao của trang
+   * chủ", nên Google bỏ qua không lập chỉ mục. Đó là lý do tìm "sửa chữa cân
+   * điện tử quận 9" chỉ thấy canvanthinhphat.com dù cangiare.com có bài.
+   * Mỗi trang nay tự khai canonical của chính nó (trang chủ: app/page.tsx).
+   */
   openGraph: {
     type: 'website',
     locale: 'vi_VN',
